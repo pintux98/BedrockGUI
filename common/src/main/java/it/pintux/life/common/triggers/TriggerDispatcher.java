@@ -18,6 +18,7 @@ public final class TriggerDispatcher {
     private final LongSupplier clock;
     private final long debounceMillis;
     private final Map<UUID, Long> lastOpen = new ConcurrentHashMap<>();
+    private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
 
     public TriggerDispatcher(Predicate<UUID> isBedrock, BiPredicate<FormPlayer, String> quietOpener,
                              LongSupplier clock, long debounceMillis) {
@@ -36,18 +37,21 @@ public final class TriggerDispatcher {
         if (!isBedrock.test(id)) {
             return false;
         }
-        Long last = lastOpen.get(id);
-        if (last != null && (now() - last < debounceMillis || last >= originMillis)) {
-            return false;
+        synchronized (locks.computeIfAbsent(id, k -> new Object())) {
+            Long last = lastOpen.get(id);
+            if (last != null && (now() - last < debounceMillis || last >= originMillis)) {
+                return false;
+            }
+            if (!quietOpener.test(player, formName)) {
+                return false;
+            }
+            lastOpen.put(id, now());
+            return true;
         }
-        if (!quietOpener.test(player, formName)) {
-            return false;
-        }
-        lastOpen.put(id, now());
-        return true;
     }
 
     public void forget(UUID player) {
         lastOpen.remove(player);
+        locks.remove(player);
     }
 }

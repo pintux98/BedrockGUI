@@ -172,6 +172,11 @@ public final class TriggerRegistry {
             running.add(type);
         } catch (Throwable t) {
             logger.error("Trigger handler '" + type + "' failed to start: " + t);
+            try {
+                handler.stop();
+            } catch (Throwable stopFailure) {
+                logger.warn("Trigger handler '" + type + "' failed to stop: " + stopFailure);
+            }
             valid.forEach(b -> b.setActive(false));
         }
     }
