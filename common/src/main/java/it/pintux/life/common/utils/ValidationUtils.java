@@ -26,6 +26,33 @@ public final class ValidationUtils {
     }
 
 
+    public static long parseMillis(String raw, long defaultMillis) {
+        if (raw == null || raw.isBlank()) {
+            return defaultMillis;
+        }
+        String value = raw.trim().toLowerCase();
+        long multiplier = 1000;
+        if (value.endsWith("ms")) {
+            multiplier = 1;
+            value = value.substring(0, value.length() - 2);
+        } else if (value.endsWith("s")) {
+            value = value.substring(0, value.length() - 1);
+        } else if (value.endsWith("m")) {
+            multiplier = 60_000;
+            value = value.substring(0, value.length() - 1);
+        } else if (value.endsWith("h")) {
+            multiplier = 3_600_000;
+            value = value.substring(0, value.length() - 1);
+        }
+        try {
+            long n = Long.parseLong(value.trim());
+            return n < 0 ? defaultMillis : Math.multiplyExact(n, multiplier);
+        } catch (NumberFormatException | ArithmeticException e) {
+            return defaultMillis;
+        }
+    }
+
+
     public static int parseSeconds(String raw) {
         if (raw == null || raw.isBlank()) {
             return 0;
