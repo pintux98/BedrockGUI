@@ -4,6 +4,8 @@ import it.pintux.life.common.actions.ActionSystem;
 import it.pintux.life.common.actions.*;
 import it.pintux.life.common.form.FormMenuUtil;
 import it.pintux.life.common.platform.*;
+import it.pintux.life.common.triggers.TriggerHandler;
+import it.pintux.life.common.triggers.TriggerRegistry;
 import it.pintux.life.common.utils.*;
 import it.pintux.life.common.utils.ErrorHandlingUtil;
 import it.pintux.life.common.utils.Logger;
@@ -262,6 +264,21 @@ public class BedrockGUIApi {
 
     public void registerActionHandler(ActionSystem.ActionHandler handler) {
         formMenuUtil.registerActionHandler(handler);
+    }
+
+
+    public boolean registerTriggerHandler(TriggerHandler handler) {
+        return TriggerRegistry.getInstance().registerHandler(handler);
+    }
+
+
+    public boolean unregisterTriggerHandler(String type) {
+        return TriggerRegistry.getInstance().unregisterHandler(type);
+    }
+
+
+    public TriggerRegistry getTriggerRegistry() {
+        return TriggerRegistry.getInstance();
     }
 
 

@@ -8,6 +8,10 @@ import it.pintux.life.common.form.obj.ConditionalButton;
 import it.pintux.life.common.form.obj.FormButton;
 import it.pintux.life.common.form.obj.FormMenu;
 import it.pintux.life.common.platform.*;
+import it.pintux.life.common.triggers.TriggerBindings;
+import it.pintux.life.common.triggers.TriggerConfigParser;
+import it.pintux.life.common.triggers.TriggerDispatcher;
+import it.pintux.life.common.triggers.TriggerRegistry;
 import it.pintux.life.common.utils.*;
 import it.pintux.life.common.utils.ValidationUtils;
 import org.geysermc.cumulus.form.CustomForm;
@@ -23,6 +27,7 @@ public class FormMenuUtil {
     private static final Logger logger = Logger.getLogger(FormMenuUtil.class.getSimpleName());
     private static final String ONLINE_PLAYERS_TOKEN = "{online_players}";
     private final Map<String, FormMenu> formMenus;
+    private final TriggerDispatcher triggerDispatcher;
     private final FormConfig config;
     protected final MessageData messageData;
     private final ActionExecutor actionExecutor;
@@ -55,7 +60,7 @@ public class FormMenuUtil {
                         PlatformScheduler scheduler,
                         PlatformInventoryManager inventoryManager) {
         this.config = config;
-        formMenus = new HashMap<>();
+        formMenus = new LinkedHashMap<>();
         this.messageData = messageData;
         this.commandExecutor = commandExecutor;
         this.soundManager = soundManager;
@@ -74,6 +79,9 @@ public class FormMenuUtil {
         if (pluginManager != null) {
             ConditionEvaluator.setPluginManager(pluginManager);
         }
+
+        this.triggerDispatcher = new TriggerDispatcher(uuid -> formSender != null && formSender.isBedrockPlayer(uuid),
+                this::openFormQuietly, System::currentTimeMillis, TriggerDispatcher.DEFAULT_DEBOUNCE_MILLIS);
 
         registerDefaultActionHandlers();
         loadFormMenus();
@@ -145,6 +153,7 @@ public class FormMenuUtil {
             }
         }
         logger.info("Loaded forms >> " + formMenus.keySet());
+        TriggerRegistry.getInstance().bind(TriggerBindings.build(formMenus, triggerDispatcher));
     }
 
     private FormMenu buildFormMenuFromPaths(String key, String bedrockBase, FormConfig cfg) {
@@ -170,6 +179,7 @@ public class FormMenuUtil {
         menu.setOpenCondition(blankToNull(cfg.getString(bedrockBase + ".open_condition")),
                 blankToNull(cfg.getString(bedrockBase + ".open_condition_message")));
         menu.setCooldownSeconds(ValidationUtils.parseSeconds(cfg.getString(bedrockBase + ".cooldown")));
+        menu.setTriggers(TriggerConfigParser.parse(cfg, bedrockBase + ".triggers", key));
         return menu;
     }
 
@@ -202,10 +212,10 @@ public class FormMenuUtil {
         return 0;
     }
 
-    private boolean onCooldown(FormPlayer player, String key, int seconds) {
+    private boolean onCooldown(FormPlayer player, String key, int seconds, boolean quiet) {
         int remaining = remainingCooldown(player, key, seconds);
         if (remaining > 0) {
-            player.sendMessage(messageData.getValue(MessageData.MENU_COOLDOWN, Map.of("seconds", remaining), player));
+            if (!quiet) player.sendMessage(messageData.getValue(MessageData.MENU_COOLDOWN, Map.of("seconds", remaining), player));
             return true;
         }
         return false;
@@ -313,19 +323,27 @@ public class FormMenuUtil {
 
 
     public void openForm(FormPlayer player, String menuName, String[] args) {
+        openForm(player, menuName, args, false);
+    }
+
+    public boolean openFormQuietly(FormPlayer player, String menuName) {
+        return openForm(player, menuName, new String[0], true);
+    }
+
+    private boolean openForm(FormPlayer player, String menuName, String[] args, boolean quiet) {
         FormMenu menu = formMenus.get(menuName.toLowerCase());
         if (menu == null) {
-            player.sendMessage(messageData.getValue(MessageData.MENU_NOT_FOUND, Map.of("menu", menuName), null));
-            return;
+            send(quiet, player, messageData.getValue(MessageData.MENU_NOT_FOUND, Map.of("menu", menuName), null));
+            return false;
         }
 
         if (menu.getPermission() != null && !player.hasPermission(menu.getPermission())) {
-            player.sendMessage(messageData.getValue(MessageData.MENU_NOPEX, null, null));
-            return;
+            send(quiet, player, messageData.getValue(MessageData.MENU_NOPEX, null, null));
+            return false;
         }
 
-        if (menu.getFormCommand() != null && !validateCommandArguments(menu.getFormCommand(), args, player)) {
-            return;
+        if (menu.getFormCommand() != null && !validateCommandArguments(menu.getFormCommand(), args, player, quiet)) {
+            return false;
         }
 
         String type = menu.getFormType();
@@ -338,31 +356,49 @@ public class FormMenuUtil {
         if (menu.getOpenCondition() != null) {
             ActionSystem.ActionContext context = PlaceholderUtil.createContextWithBuiltinPlaceholders(player, placeholders, messageData);
             if (!ConditionEvaluator.evaluateCondition(player, menu.getOpenCondition(), context, messageData)) {
-                player.sendMessage(menu.getOpenConditionMessage() != null
+                send(quiet, player, menu.getOpenConditionMessage() != null
                         ? messageData.applyColor(PlaceholderUtil.processPlaceholders(menu.getOpenConditionMessage(), context.getPlaceholders(), player, messageData))
                         : messageData.getValue(MessageData.MENU_REQUIREMENTS, null, player));
-                return;
+                return false;
             }
         }
 
-        if (onCooldown(player, menuName.toLowerCase(), menu.getCooldownSeconds())) {
-            return;
+        if (onCooldown(player, menuName.toLowerCase(), menu.getCooldownSeconds(), quiet)) {
+            return false;
         }
 
         switch (type.toUpperCase()) {
             case "MODAL":
-                openModalForm(player, menu, placeholders);
-                break;
+                return openModalForm(player, menu, placeholders, quiet);
             case "SIMPLE":
-                openSimpleForm(player, menu, placeholders);
-                break;
+                return openSimpleForm(player, menu, placeholders, quiet);
             case "CUSTOM":
-                openCustomForm(player, menu, placeholders, messageData);
-                break;
+                return openCustomForm(player, menu, placeholders, messageData, quiet);
+            default:
+                return false;
         }
     }
 
-    private void openModalForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders) {
+    private boolean deliver(FormPlayer player, boolean quiet, org.geysermc.cumulus.form.Form form, String kind) {
+        if (formSender == null) {
+            logger.warn("FormSender is null, cannot send " + kind + " form to player: " + player.getName());
+            send(quiet, player, messageData.getValue(MessageData.FORMS_SYSTEM_UNAVAILABLE, null, player));
+            return false;
+        }
+        return ErrorHandlingUtil.sendFormWithFallback(
+                player,
+                () -> formSender.sendForm(player, form),
+                quiet ? null : messageData.getValue(MessageData.MENU_NOJAVA, null, player)
+        );
+    }
+
+    private static void send(boolean quiet, FormPlayer player, String message) {
+        if (!quiet) {
+            player.sendMessage(message);
+        }
+    }
+
+    private boolean openModalForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders, boolean quiet) {
         String title = replacePlaceholders(formMenu.getFormTitle(), placeholders, player, messageData);
 
         List<FormButton> buttons = formMenu.getFormButtons();
@@ -422,25 +458,16 @@ public class FormMenuUtil {
                     boolean first = modalResponse.clickedButtonId() == 0;
                     FormButton clicked = first ? b1 : b2;
                     String action = first ? button1OnClick : button2OnClick;
-                    if (action != null && !onCooldown(player, clicked.getCooldownKey(), clicked.getCooldownSeconds())) {
+                    if (action != null && !onCooldown(player, clicked.getCooldownKey(), clicked.getCooldownSeconds(), false)) {
                         handleOnClick(player, action, placeholders, messageData);
                     }
                 });
         addCloseActions(formBuilder, player, formMenu, placeholders);
 
-        if (formSender != null) {
-            ErrorHandlingUtil.sendFormWithFallback(
-                    player,
-                    () -> formSender.sendForm(player, formBuilder.build()),
-                    messageData.getValue(MessageData.MENU_NOJAVA, null, player)
-            );
-        } else {
-            logger.warn("FormSender is null, cannot send modal form to player: " + player.getName());
-            player.sendMessage(messageData.getValue(MessageData.FORMS_SYSTEM_UNAVAILABLE, null, player));
-        }
+        return deliver(player, quiet, formBuilder.build(), "modal");
     }
 
-    protected void openSimpleForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders) {
+    protected boolean openSimpleForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders, boolean quiet) {
         String title = replacePlaceholders(formMenu.getFormTitle(), placeholders, player, messageData);
 
         List<FormButton> buttons = formMenu.getFormButtons();
@@ -521,26 +548,17 @@ public class FormMenuUtil {
             }
             String action = onClickActions.get(clickedButtonId);
             FormButton clicked = shownButtons.get(clickedButtonId);
-            if (action != null && !onCooldown(player, clicked.getCooldownKey(), clicked.getCooldownSeconds())) {
+            if (action != null && !onCooldown(player, clicked.getCooldownKey(), clicked.getCooldownSeconds(), false)) {
                 handleOnClick(player, action, placeholders, messageData);
             }
         });
         addCloseActions(formBuilder, player, formMenu, placeholders);
 
         SimpleForm form = formBuilder.build();
-        if (formSender != null) {
-            ErrorHandlingUtil.sendFormWithFallback(
-                    player,
-                    () -> formSender.sendForm(player, form),
-                    messageData.getValue(MessageData.MENU_NOJAVA, null, player)
-            );
-        } else {
-            logger.warn("FormSender is null, cannot send simple form to player: " + player.getName());
-            player.sendMessage(messageData.getValue(MessageData.FORMS_SYSTEM_UNAVAILABLE, null, player));
-        }
+        return deliver(player, quiet, form, "simple");
     }
 
-    private void openCustomForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders, MessageData messageData) {
+    private boolean openCustomForm(FormPlayer player, FormMenu formMenu, Map<String, String> placeholders, MessageData messageData, boolean quiet) {
         String title = replacePlaceholders(formMenu.getFormTitle(), placeholders, player, messageData);
         CustomForm.Builder formBuilder = CustomForm.builder().title(title);
 
@@ -741,16 +759,7 @@ public class FormMenuUtil {
         addCloseActions(formBuilder, player, formMenu, placeholders);
 
         CustomForm form = formBuilder.build();
-        if (formSender != null) {
-            ErrorHandlingUtil.sendFormWithFallback(
-                    player,
-                    () -> formSender.sendForm(player, form),
-                    messageData.getValue(MessageData.MENU_NOJAVA, null, player)
-            );
-        } else {
-            logger.warn("FormSender is null, cannot send custom form to player: " + player.getName());
-            player.sendMessage(messageData.getValue(MessageData.FORMS_SYSTEM_UNAVAILABLE, null, player));
-        }
+        return deliver(player, quiet, form, "custom");
     }
 
     private void addCloseActions(org.geysermc.cumulus.form.util.FormBuilder<?, ?, ?> builder, FormPlayer player, FormMenu formMenu, Map<String, String> placeholders) {
@@ -852,13 +861,13 @@ public class FormMenuUtil {
         }
     }
 
-    private boolean validateCommandArguments(String command, String[] args, FormPlayer player) {
+    private boolean validateCommandArguments(String command, String[] args, FormPlayer player, boolean quiet) {
         if (command == null || command.isEmpty()) {
             return true;
         }
         int requiredArgs = countPlaceholders(command);
         if (args.length < requiredArgs) {
-            player.sendMessage(messageData.getValue(MessageData.MENU_ARGS, Map.of("args", requiredArgs), player));
+            send(quiet, player, messageData.getValue(MessageData.MENU_ARGS, Map.of("args", requiredArgs), player));
             return false;
         }
         return true;
@@ -1030,6 +1039,7 @@ public class FormMenuUtil {
 
 
     public void shutdown() {
+        TriggerRegistry.getInstance().stopAll();
         if (assetServer != null) {
             try {
                 assetServer.shutdown();
@@ -1060,6 +1070,10 @@ public class FormMenuUtil {
             for (String warning : result.getWarnings()) {
                 logger.info("  - " + stripColors(warning));
             }
+        }
+
+        for (String t : TriggerRegistry.getInstance().unboundTypes()) {
+            logger.warn("Trigger type '" + t + "' is used by forms but no handler provides it (typo, missing addon, or not supported on this platform)");
         }
 
         if (result.isValid()) {
