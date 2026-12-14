@@ -52,6 +52,7 @@ public abstract class PaperListenerTrigger implements TriggerHandler, Listener {
     @Override
     public void start(List<TriggerBinding> bindings) {
         this.bindings = List.copyOf(bindings);
+        HandlerList.unregisterAll(this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
@@ -105,9 +106,11 @@ public abstract class PaperListenerTrigger implements TriggerHandler, Listener {
             return;
         }
         long origin = System.currentTimeMillis();
+        List<TriggerBinding> selected = new java.util.ArrayList<>();
         Set<Long> delays = new TreeSet<>();
         for (TriggerBinding b : bindings) {
             if (matches.test(b)) {
+                selected.add(b);
                 delays.add(b.options().getMillis("delay", 1000));
             }
         }
@@ -118,8 +121,8 @@ public abstract class PaperListenerTrigger implements TriggerHandler, Listener {
                 }
                 PaperPlayer player = new PaperPlayer(p);
                 String world = p.getWorld().getName();
-                for (TriggerBinding b : bindings) {
-                    if (matches.test(b) && b.options().getMillis("delay", 1000) == delay
+                for (TriggerBinding b : selected) {
+                    if (b.options().getMillis("delay", 1000) == delay
                             && inWorld(b, world) && b.fire(player, origin)) {
                         return;
                     }
