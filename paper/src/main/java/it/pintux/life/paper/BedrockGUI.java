@@ -45,6 +45,11 @@ public final class BedrockGUI extends JavaPlugin implements Listener {
         cmd.setExecutor(executor);
         cmd.setTabCompleter(executor);
         getServer().getPluginManager().registerEvents(this, this);
+        it.pintux.life.common.triggers.input.InputHub hub = new it.pintux.life.common.triggers.input.InputHub("worlds");
+        getServer().getPluginManager().registerEvents(new it.pintux.life.paper.triggers.PaperInputSource(hub, new FormSender()), this);
+        PaperScheduler triggerScheduler = new PaperScheduler(this);
+        it.pintux.life.common.triggers.builtin.SharedTriggers.register(it.pintux.life.common.triggers.TriggerRegistry.getInstance(), hub, triggerScheduler, true);
+        it.pintux.life.paper.triggers.PaperTriggers.register(this, it.pintux.life.common.triggers.TriggerRegistry.getInstance(), triggerScheduler);
         boolean freshInstall = !new File(getDataFolder(), "config.yml").exists();
         migrateConfigurations();
         if (freshInstall) {
@@ -163,6 +168,9 @@ public final class BedrockGUI extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPluginDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != this) {
+            it.pintux.life.common.triggers.TriggerRegistry.getInstance().unregisterHandlersFrom(event.getPlugin().getClass().getClassLoader());
+        }
         if (api != null && event.getPlugin() != this) {
             api.getActionRegistry().unregisterHandlersFrom(event.getPlugin().getClass().getClassLoader());
         }
