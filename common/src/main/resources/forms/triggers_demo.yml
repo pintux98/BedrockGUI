@@ -4,15 +4,19 @@ bedrock:
   title: "§d§lTriggers Demo"
   content: |
     §7You opened this form without a command.
-    §7Sneak twice quickly to open it again.
+    §7Sneak twice quickly, or sneak while looking
+    §7straight down, to open it again.
 
     §7Each form lists its triggers under §ftriggers§7.
-    §7Other gestures: §fsneak_hold§7, §fsneak_look§7, §fsneak_jump§7, §fsneak_swing§7.
+    §7Other gestures: §fsneak_hold§7, §fsneak_jump§7, §fsneak_swing§7.
     §7On a controller, sneak is a right stick press.
   triggers:
     crouch:
       type: double_sneak
       window: 500ms
+    look_down:
+      type: sneak_look
+      direction: down
   buttons:
     basic_actions:
       text: "§aBasic Actions\n§8text, commands, sound"
