@@ -60,7 +60,8 @@ public final class JoinTrigger extends GestureTrigger {
                 }
             } else {
                 scheduler.runLaterSync(delay, () -> {
-                    if (joins.get(id) != null && joins.get(id) == session) {
+                    Long current = joins.get(id);
+                    if (current != null && current == session) {
                         fireFirst(e, x -> x == b, e.timeMillis());
                     }
                 });

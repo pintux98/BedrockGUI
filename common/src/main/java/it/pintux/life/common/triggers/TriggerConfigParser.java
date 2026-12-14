@@ -17,6 +17,10 @@ public final class TriggerConfigParser {
 
     public static List<TriggerSpec> parse(FormConfig cfg, String triggersPath, String formName) {
         List<TriggerSpec> specs = new ArrayList<>();
+        if (cfg.getKeys(triggersPath).isEmpty()
+                && (!cfg.getStringList(triggersPath).isEmpty() || cfg.getString(triggersPath) != null)) {
+            logger.warn("Form '" + formName + "' triggers must be a keyed section (triggers: { id: { type: ... } }), ignoring it");
+        }
         for (String id : cfg.getKeys(triggersPath)) {
             String entryPath = triggersPath + "." + id;
             String type = cfg.getString(entryPath + ".type");

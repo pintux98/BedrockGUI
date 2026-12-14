@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -64,14 +63,24 @@ public final class TriggerRegistry {
     }
 
     public synchronized boolean unregisterHandler(String type) {
+        return unregisterHandler(type, null);
+    }
+
+    public synchronized boolean unregisterHandler(String type, ClassLoader requester) {
         if (type == null) {
             return false;
         }
         type = type.toLowerCase(Locale.ROOT).trim();
-        TriggerHandler removed = handlers.remove(type);
-        if (removed == null) {
+        TriggerHandler existing = handlers.get(type);
+        if (existing == null) {
             return false;
         }
+        if (requester != null && existing.getClass().getClassLoader() != requester) {
+            logger.warn("Refused to unregister trigger type '" + type + "': handler " + existing.getClass().getName()
+                    + " belongs to another plugin");
+            return false;
+        }
+        TriggerHandler removed = handlers.remove(type);
         stopHandler(type, removed);
         return true;
     }
@@ -106,11 +115,12 @@ public final class TriggerRegistry {
         }
     }
 
-    public synchronized List<String> unboundTypes() {
-        List<String> out = new ArrayList<>();
-        for (String type : pending.keySet()) {
-            if (!handlers.containsKey(type)) {
-                out.add(type);
+    public synchronized Map<String, List<String>> unboundTypes() {
+        Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, List<TriggerBinding>> e : pending.entrySet()) {
+            if (!handlers.containsKey(e.getKey())) {
+                out.put(e.getKey(), e.getValue().stream()
+                        .map(b -> "trigger '" + b.spec().id() + "' in form '" + b.formName() + "'").toList());
             }
         }
         return out;
@@ -134,34 +144,53 @@ public final class TriggerRegistry {
     }
 
     private void stopHandler(String type, TriggerHandler handler) {
+        List<TriggerBinding> bindings = pending.get(type);
+        if (bindings != null) {
+            bindings.forEach(b -> b.setActive(false));
+        }
         if (running.remove(type)) {
             try {
                 handler.stop();
             } catch (Throwable t) {
-                logger.warn("Trigger handler '" + type + "' failed to stop: " + t);
+                logger.warn("Trigger handler '" + type + "' failed to stop", t);
             }
-        }
-        List<TriggerBinding> bindings = pending.get(type);
-        if (bindings != null) {
-            bindings.forEach(b -> b.setActive(false));
         }
     }
 
     private void startHandler(String type, TriggerHandler handler) {
         List<TriggerBinding> valid = new ArrayList<>();
         for (TriggerBinding b : pending.getOrDefault(type, List.of())) {
-            if (handler.isValidConfig(b.options())) {
+            boolean ok;
+            try {
+                ok = handler.isValidConfig(b.options());
+            } catch (Throwable t) {
+                logger.warn("Trigger handler '" + type + "' failed to validate trigger '" + b.spec().id()
+                        + "' in form '" + b.formName() + "'", t);
+                ok = false;
+            }
+            if (ok) {
                 valid.add(b);
             } else {
                 logger.warn("Invalid '" + type + "' trigger '" + b.spec().id() + "' in form '" + b.formName()
                         + "', skipping");
             }
         }
-        Set<String> known = handler.getOptionKeys();
+        Set<String> known = Set.of();
+        try {
+            Set<String> keys = handler.getOptionKeys();
+            if (keys != null) {
+                known = keys;
+            }
+        } catch (Throwable t) {
+            logger.warn("Trigger handler '" + type + "' failed to list its option keys, skipping the option check", t);
+        }
         if (!known.isEmpty()) {
-            Set<String> unknown = new LinkedHashSet<>();
-            valid.forEach(b -> b.options().keys().stream().filter(k -> !known.contains(k)).forEach(unknown::add));
-            unknown.forEach(k -> logger.warn("Unknown option '" + k + "' for '" + type + "' triggers"));
+            Set<String> allowed = known;
+            Map<String, String> unknown = new java.util.LinkedHashMap<>();
+            valid.forEach(b -> b.options().keys().stream().filter(k -> !allowed.contains(k))
+                    .forEach(k -> unknown.putIfAbsent(b.formName() + "/" + k, "Unknown option '" + k + "' for '" + type
+                            + "' trigger '" + b.spec().id() + "' in form '" + b.formName() + "'")));
+            unknown.values().forEach(logger::warn);
         }
         if (valid.isEmpty()) {
             return;
@@ -171,11 +200,11 @@ public final class TriggerRegistry {
             handler.start(List.copyOf(valid));
             running.add(type);
         } catch (Throwable t) {
-            logger.error("Trigger handler '" + type + "' failed to start: " + t);
+            logger.error("Trigger handler '" + type + "' failed to start", t);
             try {
                 handler.stop();
             } catch (Throwable stopFailure) {
-                logger.warn("Trigger handler '" + type + "' failed to stop: " + stopFailure);
+                logger.warn("Trigger handler '" + type + "' failed to stop", stopFailure);
             }
             valid.forEach(b -> b.setActive(false));
         }

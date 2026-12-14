@@ -5,6 +5,8 @@ import it.pintux.life.common.triggers.input.InputEvent;
 import it.pintux.life.common.triggers.input.InputHub;
 import it.pintux.life.common.triggers.input.InputType;
 import it.pintux.life.common.utils.FormSender;
+import java.util.UUID;
+import java.util.function.Consumer;
 import it.pintux.life.paper.utils.PaperPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,14 +22,19 @@ public final class PaperInputSource implements Listener {
 
     private final InputHub hub;
     private final FormSender formSender;
+    private final Consumer<UUID> onQuit;
 
-    public PaperInputSource(InputHub hub, FormSender formSender) {
+    public PaperInputSource(InputHub hub, FormSender formSender, Consumer<UUID> onQuit) {
         this.hub = hub;
         this.formSender = formSender;
+        this.onQuit = onQuit;
     }
 
     private void post(Player p, InputType type) {
-        if (!hub.hasSubscribers() || !formSender.isBedrockPlayer(p.getUniqueId())) {
+        if (!hub.hasSubscribers()) {
+            return;
+        }
+        if (type != InputType.QUIT && !formSender.isBedrockPlayer(p.getUniqueId())) {
             return;
         }
         hub.post(new InputEvent(new PaperPlayer(p), type, p.getLocation().getPitch(),
@@ -42,6 +49,7 @@ public final class PaperInputSource implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent e) {
         post(e.getPlayer(), InputType.QUIT);
+        onQuit.accept(e.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

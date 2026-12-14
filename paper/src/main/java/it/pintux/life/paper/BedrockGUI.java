@@ -46,7 +46,7 @@ public final class BedrockGUI extends JavaPlugin implements Listener {
         cmd.setTabCompleter(executor);
         getServer().getPluginManager().registerEvents(this, this);
         it.pintux.life.common.triggers.input.InputHub hub = new it.pintux.life.common.triggers.input.InputHub("worlds");
-        getServer().getPluginManager().registerEvents(new it.pintux.life.paper.triggers.PaperInputSource(hub, new FormSender()), this);
+        getServer().getPluginManager().registerEvents(new it.pintux.life.paper.triggers.PaperInputSource(hub, new FormSender(), id -> { if (formMenuUtil != null) formMenuUtil.forgetTriggerState(id); }), this);
         PaperScheduler triggerScheduler = new PaperScheduler(this);
         it.pintux.life.common.triggers.builtin.SharedTriggers.register(it.pintux.life.common.triggers.TriggerRegistry.getInstance(), hub, triggerScheduler, true);
         it.pintux.life.paper.triggers.PaperTriggers.register(this, it.pintux.life.common.triggers.TriggerRegistry.getInstance(), triggerScheduler);

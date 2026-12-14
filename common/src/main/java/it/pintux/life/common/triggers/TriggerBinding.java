@@ -9,7 +9,7 @@ public final class TriggerBinding {
     private final TriggerDispatcher dispatcher;
     private volatile boolean active;
 
-    public TriggerBinding(String formName, TriggerSpec spec, TriggerDispatcher dispatcher) {
+    TriggerBinding(String formName, TriggerSpec spec, TriggerDispatcher dispatcher) {
         this.formName = formName;
         this.spec = spec;
         this.dispatcher = dispatcher;

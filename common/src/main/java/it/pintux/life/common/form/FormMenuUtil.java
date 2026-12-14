@@ -156,6 +156,10 @@ public class FormMenuUtil {
         TriggerRegistry.getInstance().bind(TriggerBindings.build(formMenus, triggerDispatcher));
     }
 
+    public void forgetTriggerState(java.util.UUID player) {
+        triggerDispatcher.forget(player);
+    }
+
     private FormMenu buildFormMenuFromPaths(String key, String bedrockBase, FormConfig cfg) {
         String command = blankToNull(cfg.getString(bedrockBase + ".command"));
         String commandIntercept = blankToNull(cfg.getString(bedrockBase + ".command_intercept"));
@@ -1099,8 +1103,9 @@ public class FormMenuUtil {
             }
         }
 
-        for (String t : TriggerRegistry.getInstance().unboundTypes()) {
-            logger.warn("Trigger type '" + t + "' is used by forms but no handler provides it (typo, missing addon, or not supported on this platform)");
+        for (Map.Entry<String, List<String>> e : TriggerRegistry.getInstance().unboundTypes().entrySet()) {
+            logger.warn("Trigger type '" + e.getKey() + "' is used by " + e.getValue()
+                    + " but no handler provides it (typo, missing addon, or not supported on this platform)");
         }
 
         if (result.isValid()) {
