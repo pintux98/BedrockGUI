@@ -198,18 +198,27 @@ public class FormMenuUtil {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private int remainingCooldown(FormPlayer player, String key, int seconds) {
+    private int peekCooldown(FormPlayer player, String key, int seconds) {
         if (seconds <= 0 || key == null) {
             return 0;
         }
-        String id = player.getUniqueId() + "|" + key;
+        Long until = cooldowns.get(player.getUniqueId() + "|" + key);
         long now = System.currentTimeMillis();
-        Long until = cooldowns.get(id);
-        if (until != null && until > now) {
-            return (int) Math.ceil((until - now) / 1000.0);
+        return until != null && until > now ? (int) Math.ceil((until - now) / 1000.0) : 0;
+    }
+
+    private void startCooldown(FormPlayer player, String key, int seconds) {
+        if (seconds > 0 && key != null) {
+            cooldowns.put(player.getUniqueId() + "|" + key, System.currentTimeMillis() + seconds * 1000L);
         }
-        cooldowns.put(id, now + seconds * 1000L);
-        return 0;
+    }
+
+    private int remainingCooldown(FormPlayer player, String key, int seconds) {
+        int remaining = peekCooldown(player, key, seconds);
+        if (remaining == 0) {
+            startCooldown(player, key, seconds);
+        }
+        return remaining;
     }
 
     private boolean onCooldown(FormPlayer player, String key, int seconds, boolean quiet) {
@@ -327,7 +336,12 @@ public class FormMenuUtil {
     }
 
     public boolean openFormQuietly(FormPlayer player, String menuName) {
-        return openForm(player, menuName, new String[0], true);
+        try {
+            return openForm(player, menuName, new String[0], true);
+        } catch (Exception e) {
+            logger.warn("Quiet open of form '" + menuName + "' failed: " + e.getMessage());
+            return false;
+        }
     }
 
     private boolean openForm(FormPlayer player, String menuName, String[] args, boolean quiet) {
@@ -363,20 +377,33 @@ public class FormMenuUtil {
             }
         }
 
-        if (onCooldown(player, menuName.toLowerCase(), menu.getCooldownSeconds(), quiet)) {
+        String cooldownKey = menuName.toLowerCase();
+        if (quiet) {
+            if (peekCooldown(player, cooldownKey, menu.getCooldownSeconds()) > 0) {
+                return false;
+            }
+        } else if (onCooldown(player, cooldownKey, menu.getCooldownSeconds(), false)) {
             return false;
         }
 
+        boolean sent;
         switch (type.toUpperCase()) {
             case "MODAL":
-                return openModalForm(player, menu, placeholders, quiet);
+                sent = openModalForm(player, menu, placeholders, quiet);
+                break;
             case "SIMPLE":
-                return openSimpleForm(player, menu, placeholders, quiet);
+                sent = openSimpleForm(player, menu, placeholders, quiet);
+                break;
             case "CUSTOM":
-                return openCustomForm(player, menu, placeholders, messageData, quiet);
+                sent = openCustomForm(player, menu, placeholders, messageData, quiet);
+                break;
             default:
                 return false;
         }
+        if (quiet && sent) {
+            startCooldown(player, cooldownKey, menu.getCooldownSeconds());
+        }
+        return sent;
     }
 
     private boolean deliver(FormPlayer player, boolean quiet, org.geysermc.cumulus.form.Form form, String kind) {
