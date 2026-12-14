@@ -1,5 +1,7 @@
 package it.pintux.life.common.form.obj;
 
+import it.pintux.life.common.triggers.TriggerSpec;
+
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -18,6 +20,7 @@ public class FormMenu {
     private String openCondition;
     private String openConditionMessage;
     private int cooldownSeconds;
+    private List<TriggerSpec> triggers = List.of();
 
     public FormMenu(String formCommand, String commandIntercept, String permission, String formTitle, String formContent, String formType, List<FormButton> formButtons, Map<String, Map<String, Object>> components, List<String> globalActions) {
         this.formCommand = formCommand;
@@ -102,6 +105,14 @@ public class FormMenu {
     public void setOpenCondition(String openCondition, String openConditionMessage) {
         this.openCondition = openCondition;
         this.openConditionMessage = openConditionMessage;
+    }
+
+    public List<TriggerSpec> getTriggers() {
+        return triggers;
+    }
+
+    public void setTriggers(List<TriggerSpec> triggers) {
+        this.triggers = triggers == null ? List.of() : triggers;
     }
 
     public int getCooldownSeconds() {
