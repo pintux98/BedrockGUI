@@ -13,6 +13,7 @@ tasks.withType(JavaCompile).configureEach {
 dependencies {
     implementation project(':common')
     compileOnly "com.velocitypowered:velocity-api:${velocityApiVersion}"
+    compileOnly "com.github.retrooper:packetevents-velocity:${packetEventsVersion}"
     annotationProcessor "com.velocitypowered:velocity-api:${velocityApiVersion}"
 }
 

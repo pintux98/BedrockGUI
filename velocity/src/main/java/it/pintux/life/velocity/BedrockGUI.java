@@ -8,11 +8,17 @@ import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import it.pintux.life.common.api.BedrockGUIApi;
 import it.pintux.life.common.form.FormMenuUtil;
+import it.pintux.life.common.triggers.TriggerRegistry;
+import it.pintux.life.common.triggers.builtin.SharedTriggers;
+import it.pintux.life.common.triggers.input.InputHub;
 import it.pintux.life.common.utils.AssetServer;
 import it.pintux.life.common.utils.FormSender;
 import it.pintux.life.common.utils.MessageConfig;
 import it.pintux.life.common.utils.MessageData;
 import it.pintux.life.velocity.platform.*;
+import it.pintux.life.velocity.triggers.PacketSourceLoader;
+import it.pintux.life.velocity.triggers.ServerSwitchTrigger;
+import it.pintux.life.velocity.triggers.VelocityLifecycleSource;
 import it.pintux.life.velocity.utils.VelocityConfig;
 import it.pintux.life.velocity.utils.VelocityMessageConfig;
 import org.slf4j.Logger;
@@ -56,6 +62,19 @@ public class BedrockGUI {
         }
 
         migrateConfigurations();
+
+        InputHub hub = new InputHub("servers");
+        server.getEventManager().register(this, new VelocityLifecycleSource(hub, new FormSender()));
+        boolean inputs = false;
+        if (server.getPluginManager().isLoaded("packetevents")) {
+            inputs = PacketSourceLoader.tryRegister(server, hub, logger);
+        }
+        if (!inputs) {
+            logger.info("Input triggers (double_sneak, sneak_hold, sneak_look, sneak_jump, sneak_swing) need PacketEvents and are disabled");
+        }
+        VelocityScheduler triggerScheduler = new VelocityScheduler(server, this);
+        SharedTriggers.register(TriggerRegistry.getInstance(), hub, triggerScheduler, inputs);
+        TriggerRegistry.getInstance().registerHandler(new ServerSwitchTrigger(server, this, new FormSender(), triggerScheduler));
 
         reloadData();
 

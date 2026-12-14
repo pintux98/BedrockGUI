@@ -9,6 +9,10 @@
     {
       "id": "floodgate",
       "optional": false
+    },
+    {
+      "id": "packetevents",
+      "optional": true
     }
   ],
   "main": "it.pintux.life.velocity.BedrockGUI"
