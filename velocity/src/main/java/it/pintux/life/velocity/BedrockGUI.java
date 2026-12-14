@@ -64,10 +64,10 @@ public class BedrockGUI {
         migrateConfigurations();
 
         InputHub hub = new InputHub("servers");
-        server.getEventManager().register(this, new VelocityLifecycleSource(hub, new FormSender()));
+        server.getEventManager().register(this, new VelocityLifecycleSource(hub, new FormSender(), id -> { if (formMenuUtil != null) formMenuUtil.forgetTriggerState(id); }));
         boolean inputs = false;
         if (server.getPluginManager().isLoaded("packetevents")) {
-            inputs = PacketSourceLoader.tryRegister(server, hub, logger);
+            inputs = PacketSourceLoader.tryRegister(server, this, hub, logger);
         }
         if (!inputs) {
             logger.info("Input triggers (double_sneak, sneak_hold, sneak_look, sneak_jump, sneak_swing) need PacketEvents and are disabled");

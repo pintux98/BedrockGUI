@@ -10,9 +10,9 @@ public final class PacketSourceLoader {
     private PacketSourceLoader() {
     }
 
-    public static boolean tryRegister(ProxyServer server, InputHub hub, Logger logger) {
+    public static boolean tryRegister(ProxyServer server, Object plugin, InputHub hub, Logger logger) {
         try {
-            new VelocityPacketSource(server, hub, new FormSender()).register();
+            new VelocityPacketSource(server, hub, new FormSender()).register(plugin);
             return true;
         } catch (Throwable t) {
             logger.warn("PacketEvents input source failed to register: {}", String.valueOf(t));

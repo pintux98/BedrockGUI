@@ -273,12 +273,8 @@ public class BedrockGUIApi {
 
 
     public boolean unregisterTriggerHandler(String type) {
-        return TriggerRegistry.getInstance().unregisterHandler(type);
-    }
-
-
-    public TriggerRegistry getTriggerRegistry() {
-        return TriggerRegistry.getInstance();
+        Class<?> caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();
+        return TriggerRegistry.getInstance().unregisterHandler(type, caller.getClassLoader());
     }
 
 

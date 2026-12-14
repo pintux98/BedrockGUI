@@ -9,6 +9,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPositionAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerRotation;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import it.pintux.life.common.triggers.input.InputEdgeTracker;
@@ -36,13 +37,11 @@ final class VelocityPacketSource implements PacketListener {
         this.formSender = formSender;
     }
 
-    void register() {
-        hub.subscribe(e -> {
-            if (e.type() == InputType.QUIT) {
-                UUID id = e.player().getUniqueId();
-                tracker.forget(id);
-                pitches.remove(id);
-            }
+    void register(Object plugin) {
+        server.getEventManager().register(plugin, DisconnectEvent.class, e -> {
+            UUID id = e.getPlayer().getUniqueId();
+            tracker.forget(id);
+            pitches.remove(id);
         });
         PacketEvents.getAPI().getEventManager().registerListener(this, PacketListenerPriority.MONITOR);
     }

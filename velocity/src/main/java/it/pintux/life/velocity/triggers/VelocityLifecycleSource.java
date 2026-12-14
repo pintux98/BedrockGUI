@@ -10,18 +10,23 @@ import it.pintux.life.common.triggers.input.InputType;
 import it.pintux.life.common.utils.FormSender;
 import it.pintux.life.velocity.utils.VelocityPlayer;
 
+import java.util.UUID;
+import java.util.function.Consumer;
+
 public final class VelocityLifecycleSource {
 
     private final InputHub hub;
     private final FormSender formSender;
+    private final Consumer<UUID> onQuit;
 
-    public VelocityLifecycleSource(InputHub hub, FormSender formSender) {
+    public VelocityLifecycleSource(InputHub hub, FormSender formSender, Consumer<UUID> onQuit) {
         this.hub = hub;
         this.formSender = formSender;
+        this.onQuit = onQuit;
     }
 
     private void post(Player p, InputType type, String context) {
-        if (!formSender.isBedrockPlayer(p.getUniqueId())) {
+        if (type != InputType.QUIT && !formSender.isBedrockPlayer(p.getUniqueId())) {
             return;
         }
         hub.post(new InputEvent(new VelocityPlayer(p), type, 0f, context, System.currentTimeMillis()));
@@ -40,5 +45,6 @@ public final class VelocityLifecycleSource {
     public void onDisconnect(DisconnectEvent e) {
         Player p = e.getPlayer();
         post(p, InputType.QUIT, p.getCurrentServer().map(s -> s.getServerInfo().getName()).orElse(null));
+        onQuit.accept(p.getUniqueId());
     }
 }

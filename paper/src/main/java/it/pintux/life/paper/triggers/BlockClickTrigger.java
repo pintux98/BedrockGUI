@@ -84,7 +84,7 @@ public final class BlockClickTrigger extends PaperListenerTrigger {
         return true;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent e) {
         Block block = e.getClickedBlock();
         if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_BLOCK || block == null) {

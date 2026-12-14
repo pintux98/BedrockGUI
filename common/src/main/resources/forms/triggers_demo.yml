@@ -1,5 +1,6 @@
 bedrock:
   type: "SIMPLE"
+  permission: bedrockgui.admin
   title: "§d§lTriggers Demo"
   content: |
     §7You opened this form without a command.

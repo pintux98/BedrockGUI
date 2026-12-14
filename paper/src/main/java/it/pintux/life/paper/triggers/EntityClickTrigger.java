@@ -63,10 +63,10 @@ public final class EntityClickTrigger extends PaperListenerTrigger {
             return false;
         }
         return !o.has("name")
-                || strip(plain(entity.customName())).equalsIgnoreCase(strip(o.getString("name", "")));
+                || strip(entity.getName()).equalsIgnoreCase(strip(o.getString("name", "")));
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) {
             return;
