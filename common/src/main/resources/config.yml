@@ -22,3 +22,5 @@ forms:
     file: "advanced_flow.yml"
   pay_player:
     file: "pay_player.yml"
+  triggers_demo:
+    file: "triggers_demo.yml"

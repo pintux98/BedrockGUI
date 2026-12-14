@@ -64,3 +64,11 @@ bedrock:
           open {
             - "pay_player"
           }
+    triggers_demo:
+      text: "§dTriggers Demo\n§8open forms by sneaking"
+      image: "TRIPWIRE_HOOK"
+      onClick:
+        - |
+          open {
+            - "triggers_demo"
+          }
